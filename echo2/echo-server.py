@@ -1,54 +1,58 @@
 import socket
+import threading
 
 HOST = "0.0.0.0"
 PORT = 65432
 
-def process_request(request):
-    """Обработка запроса и формирование ответа"""
-    request_str = request.decode('utf-8').strip()
-    
-    # Примеры обработки различных запросов
-    if request_str.lower() == "привет":
-        return b"Здравствуйте! Чем могу помочь?"
-    elif request_str.lower() == "время":
-        import datetime
-        current_time = datetime.datetime.now().strftime("%H:%M:%S")
-        return f"Текущее время: {current_time}".encode('utf-8')
-    elif request_str.lower() == "дата":
-        import datetime
-        current_date = datetime.datetime.now().strftime("%d.%m.%Y")
-        return f"Сегодня: {current_date}".encode('utf-8')
-    elif request_str.lower() == "помощь":
-        return b"Доступные команды: привет, время, дата, помощь, эхо [текст]"
-    elif request_str.lower().startswith("эхо"):
-        text = request_str[3:].strip()
-        if text:
-            return f"Эхо: {text}".encode('utf-8')
-        else:
-            return b"Эхо: что?"
-    else:
-        return f"Неизвестная команда: {request_str}".encode('utf-8')
+clients = []  
 
-with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-    s.bind((HOST, PORT))
-    s.listen()
-    print(f"Сервер запущен на {HOST}:{PORT}")
+def handle_client(conn, addr):
+    """Обрабатывает соединение с одним клиентом"""
+    print(f"[НОВОЕ ПОДКЛЮЧЕНИЕ] {addr} подключился")
+    clients.append(conn)
     
-    while True:
-        conn, addr = s.accept()
-        with conn:
-            print(f"Подключен клиент: {addr}")
-            while True:
-                data = conn.recv(1024)
-                if not data:
-                    print(f"Клиент {addr} отключился")
-                    break
+    try:
+        while True:
+            data = conn.recv(1024)
+            
+            if not data:
+                print(f"[ОТКЛЮЧЕНИЕ] {addr} отключился")
+                break
                 
-                print(f"Получен запрос от {addr}: {data.decode('utf-8')}")
+            message = data.decode().strip()
+            print(f"[{addr}] {message}")
+            
+            
+            response = f"Server received: {message}"
+            conn.sendall(response.encode())
+            
+            
+            if message.lower() == "exit":
+                conn.sendall(b"Goodbye!")
+                print(f"[ЗАКРЫТИЕ] {addr} завершил соединение")
+                break
                 
-                # Обрабатываем запрос
-                response = process_request(data)
-                
-                # Отправляем ответ
-                conn.sendall(response)
-                print(f"Отправлен ответ: {response.decode('utf-8')}")
+    except ConnectionResetError:
+        print(f"[ОШИБКА] {addr} разорвал соединение")
+    finally:
+        clients.remove(conn)
+        conn.close()
+        print(f"[АКТИВНЫЕ КЛИЕНТЫ] {len(clients)}")
+
+def start_server():
+    """Запускает сервер и принимает подключения"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind((HOST, PORT))
+        s.listen()
+        print(f"[ЗАПУСК] Сервер слушает на {HOST}:{PORT}")
+        
+        while True:
+            conn, addr = s.accept()
+            
+            thread = threading.Thread(target=handle_client, args=(conn, addr))
+            thread.daemon = True
+            thread.start()
+            print(f"[АКТИВНЫЕ ПОТОКИ] {threading.active_count() - 1}")
+
+if name == "main":
+    start_server()
